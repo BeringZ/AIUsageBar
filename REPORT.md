@@ -109,3 +109,24 @@ open build/AIUsageBar.app                # 启动（当前已在运行）
 - 按量余额行依赖未公开接口，字段名可能随服务端变化；失败即隐藏，不影响套餐窗口显示。
 
 至此当前支持：MiniMax ✅ / DeepSeek ✅ / ChatGPT(Codex) ✅ / GLM(Coding Plan) ✅ / WorkBuddy ❌（平台限制移除）。
+
+---
+
+## Update (2026-09-15): Dropdown 显示 bug 修复 + Codex 健壮性
+
+**用户报告**：菜单栏下拉里 ChatGPT/Codex 显示 `Unavailable — codex app-server timeout`、`Updated Never`；DeepSeek 主副两行都显示 `¥15.21 balance`；MiniMax 两行 `100% remaining` / `98% remaining` 无法区分。
+
+**诊断（用真实代码路径跑 harness 复现，非猜测）**：
+- Codex 的 `timeout` **不是代码缺陷**：把 `CodexAppServerClient` / `ChatGPTProvider` 原样编成 CLI harness 连跑，6/6 全部成功（1.1~18.5s，拿到 planType=plus、5h 剩 38%、Weekly 剩 44%）。13 次里只出现 1 次瞬时失败（`error sending request for url (https://chatgpt.com/backend-api/wham/usage)`，21.5s）。所以是网络/代理抖动，不是协议或鉴权问题。
+- 另排除了 4 个假设：二进制正常（codex-cli 0.153.2）、环境变量无关（full / 仅 HOME / 仅 HOME+PATH / 空环境四种都 4~6s 返回）、`codex_proxy` 无脏覆盖、系统代理探测正常。
+- 显示 bug 是**跨 Provider 的共性**：主行数字在副行被原样重复一遍（DeepSeek `¥15.21` 两行、Codex `38%` 与 `5h 38%`），MiniMax 则两个窗口没有名字。
+
+**修复**：
+- **去重复**：每个 Provider 的主行是"最紧张窗口"，副行不再重复该数字，改为只点明是哪个窗口 + 重置时间。MiniMax / ChatGPT / GLM 统一成 `5h window · resets …` + `Weekly  X% remaining` + 套餐档位。
+- **DeepSeek 明细**：`.money` 渲染出来固定是"… balance"，所以明细行必须自己带标签。改成 `Topped up ¥15.00` / `Granted ¥3.42`；且当明细与总额等价时（截图里 total=toppedUp=15.21）**不再输出**，只在真正拆分时才显示。
+- **Codex 健壮性（真实缺陷）**：
+  1. `stderr` 原本挂了个从没人读的 `Pipe` —— codex 日志写满 64KB 缓冲会阻塞子进程，表现为超时。改为 `FileHandle.nullDevice`。
+  2. `LineReader` 原本每次请求都新建，会把同一次 pipe read 里多读到的行（比如和响应同一块的 notification）静默丢弃。改为整个会话共用一个 reader。
+  3. 瞬时失败（timeout / processDied / backendError）**重试一次**再报错，`CodexError.isTransient` 判定。
+
+**验证**：`swift build` 与 release 打包 0 error / 0 warning；Codex harness 6/6 成功且新格式确认无重复；DeepSeek 明细分支 4 个用例 + MiniMax 标签断言全部通过；用不可达代理（`codex_proxy=http://127.0.0.1:9`）强制失败，确认重试后 0.2s 干净报错、不挂起。

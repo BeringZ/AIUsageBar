@@ -39,14 +39,22 @@ struct DeepSeekProvider: UsageProvider {
                 return .simple(.deepseek, .unavailable, "No balance info")
             }
             let currency = info.currency ?? "CNY"
+            let total = Double(info.total_balance ?? "0") ?? 0
+            let toppedUp = Double(info.topped_up_balance ?? "") ?? 0
+            let granted = Double(info.granted_balance ?? "") ?? 0
             var snap = ProviderSnapshot(providerID: .deepseek, status: .available, updatedAt: Date())
-            snap.primary = .money(amount: Double(info.total_balance ?? "0") ?? 0, currency: currency)
+            snap.primary = .money(amount: total, currency: currency)
             var secondary: [UsageValue] = []
-            if let topup = info.topped_up_balance, let v = Double(topup), v > 0 {
-                secondary.append(.money(amount: v, currency: currency))
-            }
-            if let granted = info.granted_balance, let v = Double(granted), v > 0 {
-                secondary.append(.money(amount: v, currency: currency))
+            // The bare .money case renders as "… balance", so a breakdown row needs
+            // its own label. Only show the split when it actually splits: a single
+            // component equal to the total just repeats the headline.
+            if granted > 0 && toppedUp > 0 {
+                secondary.append(.text("Topped up " + Self.money(toppedUp, currency)))
+                secondary.append(.text("Granted " + Self.money(granted, currency)))
+            } else if granted > 0 {
+                secondary.append(.text("All granted " + Self.money(granted, currency)))
+            } else if toppedUp > 0 && toppedUp < total {
+                secondary.append(.text("Topped up " + Self.money(toppedUp, currency)))
             }
             if !(decoded.is_available ?? true) {
                 secondary.append(.text("Balance insufficient"))
@@ -57,6 +65,10 @@ struct DeepSeekProvider: UsageProvider {
         } catch {
             return .simple(.deepseek, .unavailable, "Network error: \(error.localizedDescription)")
         }
+    }
+
+    private static func money(_ amount: Double, _ currency: String) -> String {
+        String(format: "%@%.2f", UsageFormatter.currencySymbol(currency), amount)
     }
 
     private struct BalanceResponse: Decodable {

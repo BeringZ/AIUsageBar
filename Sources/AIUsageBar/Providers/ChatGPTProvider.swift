@@ -31,28 +31,43 @@ struct ChatGPTProvider: UsageProvider {
         }
 
         do {
-            let limits = try await CodexAppServerClient.readRateLimits()
-            let labeled = limits.windows.map { ($0, Self.label(forMinutes: $0.windowMinutes)) }
-            // Menu bar shows the most constrained window's remaining %.
-            guard let worst = labeled.min(by: { $0.0.remainingPercent < $1.0.remainingPercent }) else {
-                return .simple(.chatgpt, .unavailable, "No quota windows returned")
-            }
-
-            var snap = ProviderSnapshot(providerID: .chatgpt, status: .available, updatedAt: Date())
-            snap.primary = .percentage(worst.0.remainingPercent)
-            var secondary: [UsageValue] = labeled.map { window, label in
-                .text("\(label)  \(Int(window.remainingPercent.rounded()))% remaining · resets \(Self.resetShort(window.resetsAt))")
-            }
-            if let plan = limits.planType {
-                secondary.append(.text(plan.capitalized + " plan (Codex quota)"))
-            }
-            snap.secondary = secondary
-            return snap
+            return try await readSnapshot()
         } catch let error as CodexError {
+            if error.isTransient, let retried = try? await readSnapshot() {
+                return retried
+            }
             return .simple(.chatgpt, .unavailable, error.localizedDescription)
         } catch {
             return .simple(.chatgpt, .unavailable, "Codex error: \(error.localizedDescription)")
         }
+    }
+
+    private func readSnapshot() async throws -> ProviderSnapshot {
+        let limits = try await CodexAppServerClient.readRateLimits()
+        let labeled = limits.windows.map { ($0, Self.label(forMinutes: $0.windowMinutes)) }
+        // Menu bar shows the most constrained window's remaining %.
+        guard let worstIndex = labeled.indices.min(by: {
+            labeled[$0].0.remainingPercent < labeled[$1].0.remainingPercent
+        }) else {
+            return .simple(.chatgpt, .unavailable, "No quota windows returned")
+        }
+        let worst = labeled[worstIndex]
+
+        var snap = ProviderSnapshot(providerID: .chatgpt, status: .available, updatedAt: Date())
+        snap.primary = .percentage(worst.0.remainingPercent)
+        // The headline number already IS the worst window, so its row only names
+        // the window and its reset — repeating the percentage is just noise.
+        var secondary: [UsageValue] = labeled.enumerated().map { index, entry in
+            if index == worstIndex {
+                return .text("\(entry.1) window · resets \(Self.resetShort(entry.0.resetsAt))")
+            }
+            return .text("\(entry.1)  \(Int(entry.0.remainingPercent.rounded()))% remaining · resets \(Self.resetShort(entry.0.resetsAt))")
+        }
+        if let plan = limits.planType {
+            secondary.append(.text(plan.capitalized + " plan (Codex quota)"))
+        }
+        snap.secondary = secondary
+        return snap
     }
 
     /// Window label derives from duration, never from primary/secondary order —

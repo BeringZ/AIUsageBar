@@ -197,17 +197,17 @@ final class UsageStore: ObservableObject {
         switch id {
         case .minimax:
             snap.primary = .percentage(63)
-            snap.secondary = [.text("Weekly 74% remaining")]
+            snap.secondary = [.text("5h window · resets 09-15 15:00"), .text("Weekly  74% remaining")]
         case .deepseek:
             snap.primary = .money(amount: 18.42, currency: "CNY")
-            snap.secondary = [.money(amount: 15.00, currency: "CNY"), .money(amount: 3.42, currency: "CNY")]
+            snap.secondary = [.text("Topped up ¥15.00"), .text("Granted ¥3.42")]
         case .chatgpt:
             snap.primary = .percentage(81)
-            snap.secondary = [.text("5-hour window")]
+            snap.secondary = [.text("5h window · resets 09-15 19:29"), .text("Plus plan (Codex quota)")]
         case .glm:
             snap.primary = .percentage(74)
             snap.secondary = [
-                .text("5h  74% remaining"),
+                .text("5h window · resets 09-15 19:29"),
                 .text("Weekly  81% remaining"),
                 .text("Lite plan (GLM Coding Plan)"),
             ]

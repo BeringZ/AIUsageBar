@@ -31,6 +31,15 @@ enum CodexError: LocalizedError {
         case .backendError(let m): return m
         }
     }
+
+    /// Worth one more attempt: a flaky proxy or a dropped connection fails a
+    /// single request without meaning the account or CLI is broken.
+    var isTransient: Bool {
+        switch self {
+        case .timeout, .processDied, .backendError: return true
+        case .cliMissing, .badResponse: return false
+        }
+    }
 }
 
 /// Speaks the official Codex App Server JSON-RPC protocol over stdio:
@@ -134,7 +143,9 @@ enum CodexAppServerClient {
         let output = Pipe()
         task.standardInput = input
         task.standardOutput = output
-        task.standardError = Pipe()
+        // Never a Pipe: nothing drains it, so a chatty codex build would fill the
+        // 64 KB buffer and block the child mid-response (looks like a timeout).
+        task.standardError = FileHandle.nullDevice
 
         let state = RunState()
         let watchdog = state.arm(task, seconds: requestTimeout)
@@ -152,11 +163,14 @@ enum CodexAppServerClient {
         }
 
         var nextID = 1
+        // One reader for the whole session: it buffers whatever a single pipe read
+        // returned, so a per-request reader would silently drop the tail of a chunk
+        // (e.g. a notification that landed in the same read as the response).
+        let reader = LineReader(handle: output.fileHandleForReading)
         func request(_ method: String, params: [String: Any]) throws -> [String: Any] {
             let id = nextID
             nextID += 1
             try send(["method": method, "id": id, "params": params])
-            let reader = LineReader(handle: output.fileHandleForReading)
             while true {
                 if state.isExpired() { throw CodexError.timeout }
                 guard let line = reader.readLine() else {

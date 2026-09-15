@@ -63,13 +63,19 @@ struct MiniMaxProvider: UsageProvider {
             if let intervalPct = row.current_interval_remaining_percent {
                 snap.primary = .percentage(Double(intervalPct))
             }
+            // The headline percentage is the 5h bucket, so that row only names the
+            // window and its reset; bare percentages left the two buckets
+            // indistinguishable in the dropdown.
             var secondary: [UsageValue] = []
-            if let weeklyPct = row.current_weekly_remaining_percent {
-                secondary.append(.percentage(Double(weeklyPct)))
-            }
             if let end = row.end_time {
-                snap.resetAt = Date(timeIntervalSince1970: Double(end) / 1000)
-                secondary.append(.resetTime(Date(timeIntervalSince1970: Double(end) / 1000)))
+                let reset = Date(timeIntervalSince1970: Double(end) / 1000)
+                snap.resetAt = reset
+                secondary.append(.text("5h window · resets " + UsageFormatter.dateShort(reset)))
+            } else {
+                secondary.append(.text("5h window"))
+            }
+            if let weeklyPct = row.current_weekly_remaining_percent {
+                secondary.append(.text("Weekly  \(Int(weeklyPct))% remaining"))
             }
             snap.secondary = secondary
             return snap

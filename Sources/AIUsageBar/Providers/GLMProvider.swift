@@ -89,18 +89,22 @@ struct GLMProvider: UsageProvider {
             }
         }
         // Menu bar shows the most constrained window's remaining %.
-        guard let worst = windows.min(by: { $0.remaining < $1.remaining }) else {
+        let sorted = windows.sorted { $0.remaining < $1.remaining }
+        guard let headline = sorted.first else {
             return .simple(.glm, .unavailable, "No quota windows returned")
         }
 
         var snap = ProviderSnapshot(providerID: .glm, status: .available, updatedAt: Date())
-        snap.primary = .percentage(worst.remaining)
-        var secondary: [UsageValue] = windows
-            .sorted { $0.remaining < $1.remaining }
-            .map { window in
-                let reset = window.reset.map { " · resets " + UsageFormatter.dateShort($0) } ?? ""
-                return .text("\(window.label)  \(Int(window.remaining.rounded()))% remaining\(reset)")
+        snap.primary = .percentage(headline.remaining)
+        // The headline row only names its window: repeating the percentage the big
+        // line already shows would just be noise.
+        var secondary: [UsageValue] = sorted.enumerated().map { index, window in
+            let reset = window.reset.map { " · resets " + UsageFormatter.dateShort($0) } ?? ""
+            if index == 0 {
+                return .text("\(window.label) window\(reset)")
             }
+            return .text("\(window.label)  \(Int(window.remaining.rounded()))% remaining\(reset)")
+        }
         snap.resetAt = windows.compactMap(\.reset).min()
         if let toolLine {
             secondary.append(.text(toolLine))
