@@ -86,3 +86,26 @@ open build/AIUsageBar.app                # 启动（当前已在运行）
 **语义澄清**：此处显示的是 ChatGPT 账号的 **Codex 额度**，不代表网页聊天/Deep Research/图片/语音额度（后者仍无公开 API）。
 
 至此 Phase 1 四个 Provider 全部闭环：MiniMax ✅ / DeepSeek ✅ / ChatGPT(Codex) ✅ / WorkBuddy ❌（平台限制移除）。
+
+---
+
+## Update (2026-09-15): GLM（智谱）Coding Plan 额度接入 🎉
+
+**方案**：`GET {site}/api/monitor/usage/quota/limit`，`Authorization: <raw API key>`（智谱**不加 Bearer 前缀**；401 时用 Bearer 重试一次兜底）。国内站 `open.bigmodel.cn`、国际站 `api.z.ai` 同路径同格式，Settings 里 Picker 切换（UserDefaults `glm_site`，默认国内站）。Key 存 Keychain（account `glm_api_key`）。
+
+**端点调研结论**（该接口官方未公开文档，交叉验证自三个开源实现的真实样本：cc-switch `coding_plan.rs`、dsh-quota-panel、glm-plan-usage2 `api-research.md`）：
+- 信封 `{code:200, msg, success, data:{level, limits[]}}`；`success:false` → 读 `msg`；HTTP 401/403 → Key 无效。
+- `limits[]`：`type` = `TOKENS_LIMIT`（`unit:3` = 5 小时窗，`unit:6` = 每周窗）/ `TIME_LIMIT`（MCP 工具调用计数，带 `usage`/`currentValue`/`remaining`）/ `CREDIT_LIMIT`（资源包）。**注意 `percentage` 是"已用"百分比**（与 MiniMax 相反），已换算为剩余以符合本 app 语义。
+- `nextResetTime` 为 epoch **毫秒**。
+- 新套餐返回 5h + Weekly 两条 TOKENS_LIMIT；旧套餐仅一条；菜单栏取剩余最低的窗口（与 Codex 逻辑一致）。
+
+**实现**：
+- `Providers/GLMProvider.swift`（新增）：窗口解析 + 最差窗口进菜单栏 + Dropdown 列全部窗口（剩余% + reset 时间）+ 套餐档位（level）+ MCP Tools 计数行。
+- 按量付费余额（`/api/paas/v4/users/me/balance`）作为尽力而为的附属行：官方未公开文档、格式不稳定，宽容解析 `totalBalance/voucherBalance/cashBalance`，**任何失败静默跳过**，不影响套餐额度主链路。
+- `Models.swift` 加 `.glm`（显示名 "GLM (Zhipu)"，菜单栏紧凑缩写 **Z**——"G" 已被 GPT 占用）；`UsageStore` 注册 + Demo 快照；`SettingsView` 新增 GLM 区（Key + 站点切换 + Test Connection）。
+
+**已知限制**：
+- 团队版（`?type=2` + `bigmodel-organization`/`bigmodel-project` 头）暂不支持，需要 org/project ID，留作后续。
+- 按量余额行依赖未公开接口，字段名可能随服务端变化；失败即隐藏，不影响套餐窗口显示。
+
+至此当前支持：MiniMax ✅ / DeepSeek ✅ / ChatGPT(Codex) ✅ / GLM(Coding Plan) ✅ / WorkBuddy ❌（平台限制移除）。

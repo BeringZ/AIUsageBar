@@ -6,6 +6,7 @@ enum ProviderID: String, CaseIterable, Codable, Identifiable {
     case minimax
     case deepseek
     case chatgpt
+    case glm
 
     var id: String { rawValue }
 
@@ -14,6 +15,7 @@ enum ProviderID: String, CaseIterable, Codable, Identifiable {
         case .minimax: return "MiniMax"
         case .deepseek: return "DeepSeek"
         case .chatgpt: return "ChatGPT / Codex"
+        case .glm: return "GLM (Zhipu)"
         }
     }
 
@@ -22,6 +24,7 @@ enum ProviderID: String, CaseIterable, Codable, Identifiable {
         case .minimax: return "MM"
         case .deepseek: return "DS"
         case .chatgpt: return "GPT"
+        case .glm: return "GLM"
         }
     }
 
@@ -31,6 +34,7 @@ enum ProviderID: String, CaseIterable, Codable, Identifiable {
         case .minimax: return "M"
         case .deepseek: return "D"
         case .chatgpt: return "G"
+        case .glm: return "Z" // "G" is taken by GPT; Z for Zhipu/Z.ai
         }
     }
 }

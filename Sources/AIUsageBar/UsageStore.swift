@@ -65,13 +65,14 @@ final class UsageStore: ObservableObject {
                 enabledOrder = ProviderID.allCases
             }
         } else {
-            enabledOrder = ProviderID.allCases // WB, MM, DS, GPT
+            enabledOrder = ProviderID.allCases // MM, DS, GPT, GLM
         }
 
         providers = [
             .minimax: MiniMaxProvider(),
             .deepseek: DeepSeekProvider(),
             .chatgpt: ChatGPTProvider(),
+            .glm: GLMProvider(),
         ]
         for id in ProviderID.allCases {
             snapshots[id] = ProviderSnapshot.simple(id, .loading)
@@ -203,6 +204,13 @@ final class UsageStore: ObservableObject {
         case .chatgpt:
             snap.primary = .percentage(81)
             snap.secondary = [.text("5-hour window")]
+        case .glm:
+            snap.primary = .percentage(74)
+            snap.secondary = [
+                .text("5h  74% remaining"),
+                .text("Weekly  81% remaining"),
+                .text("Lite plan (GLM Coding Plan)"),
+            ]
         }
         return snap
     }

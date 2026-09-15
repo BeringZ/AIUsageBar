@@ -66,6 +66,7 @@ struct SettingsView: View {
 
             MiniMaxSettingsSection(store: store)
             DeepSeekSettingsSection(store: store)
+            GLMSettingsSection(store: store)
 
             Section("About") {
                 LabeledContent("Version", value: "Phase 1")
@@ -154,5 +155,51 @@ struct DeepSeekSettingsSection: View {
         _ = KeychainService.saveString(apiKey, account: "deepseek_api_key")
         apiKey = ""
         testResult = "Key saved to Keychain"
+    }
+}
+
+// MARK: - GLM (Zhipu)
+
+struct GLMSettingsSection: View {
+    @ObservedObject var store: UsageStore
+    @State private var apiKey: String = ""
+    @State private var site: String = UserDefaults.standard.string(forKey: "glm_site") ?? "cn"
+    @State private var testResult: String = ""
+
+    var body: some View {
+        Section("GLM (Coding Plan)") {
+            SecureField("API Key (bigmodel.cn / z.ai API Keys)", text: $apiKey)
+                .onSubmit { saveKey() }
+            Picker("Site", selection: $site) {
+                Text("CN (open.bigmodel.cn)").tag("cn")
+                Text("Intl (api.z.ai)").tag("intl")
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: site) { _, newValue in
+                UserDefaults.standard.set(newValue, forKey: "glm_site")
+            }
+            HStack {
+                Button("Save Key") { saveKey() }
+                Button("Test Connection") {
+                    Task {
+                        await store.refresh(.glm, manual: true)
+                        testResult = store.snapshots[.glm]?.message
+                            ?? (store.snapshots[.glm]?.status == .available ? "OK" : "Failed")
+                    }
+                }
+                .disabled(apiKey.isEmpty && KeychainService.readString(account: "glm_api_key") == nil)
+            }
+            if !testResult.isEmpty {
+                Text(testResult).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func saveKey() {
+        guard !apiKey.isEmpty else { return }
+        _ = KeychainService.saveString(apiKey, account: "glm_api_key")
+        apiKey = ""
+        testResult = "Key saved to Keychain"
+        UserDefaults.standard.set(site, forKey: "glm_site")
     }
 }
